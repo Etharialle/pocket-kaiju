@@ -3,17 +3,36 @@ package kaiju.pocket
 import kotlin.math.abs
 import kotlin.random.Random
 
-enum class Page { HOME, GAME, GUIDE, DISTRICTS, RESTART, CODE }
+enum class Page { HOME, GAME, GUIDE, DISTRICTS, RESTART, CODE, ROUTE, GEAR, ABANDON }
 enum class Action {
     UNDO, RESTART, GUIDE, MAP, CLOSE, CONFIRM, NEXT, LEVEL1, LEVEL2, LEVEL3,
     MOCHI, EMBER, BUBBLES, PREV, GOAL, NEXT_GOAL, DIFFICULTY, CODE, ROLL, PLAY, DAILY,
     CLASSIC, RESUME, FIRE, RETRY, DIGIT0, DIGIT1, DIGIT2, DIGIT3, DIGIT4, DIGIT5,
-    DIGIT6, DIGIT7, DIGIT8, DIGIT9, ERASE, APPLY
+    DIGIT6, DIGIT7, DIGIT8, DIGIT9, ERASE, APPLY,
+    EXPEDITION, LAUNCH, PREV_HERO, NEXT_HERO, OUTFIT, ABANDON, RETIRE, GEAR,
+    LONG_TAIL, CHARGE, ROAR, PICK1, PICK2, PICK3
 }
 
 data class Record(val stars: Int, val moves: Int)
 
 class Session(saved: String = "", var today: String = "19700101") {
+    // This slot survives starting a Classic, free play or daily puzzle.
+    var journey: Journey? = null
+        private set
+    private var aboard = false
+    val expedition get() = if (aboard) journey else null
+    val ended get() = aboard && finished && (!rescued || journey?.stage == FINAL_CITY)
+    val underway get() = journey != null && !ended
+    var recruit = Kaiju.MOCHI
+        private set
+    var style = Style.PLAIN
+        private set
+    var recordStage = 0
+        private set
+    var skill = Skill.NONE
+        private set
+    val selecting get() = aboard && rescued && !ended
+    val routeHero get() = if (underway) journey!!.kaiju else recruit
     var level = 0
         private set
     var district = districts[0]
@@ -45,6 +64,7 @@ class Session(saved: String = "", var today: String = "19700101") {
     var page = Page.HOME
         private set
     private var guideOrigin = Page.GAME
+    val menuGuide get() = page==Page.GUIDE && guideOrigin==Page.HOME
     var hasRun = false
         private set
     val finished get() = city.result != Outcome.PLAYING
@@ -88,22 +108,32 @@ class Session(saved: String = "", var today: String = "19700101") {
                 val moves = fields[2].toIntOrNull() ?: continue
                 records[fields[0]] = Record(stars,moves)
             }
+            recordStage = parts.getOrNull(8)?.toIntOrNull()?.coerceIn(0,10) ?: 0
+            style = Style.entries.getOrNull(parts.getOrNull(9)?.toIntOrNull() ?: 0)
+                ?.takeIf { it.required <= recordStage } ?: Style.PLAIN
+            journey = Journey.decode(parts.getOrNull(10).orEmpty())
             val code = Contract.parse(parts.getOrNull(3).orEmpty())
             val date = parts.getOrNull(4).orEmpty().takeIf { it.length == 8 && it.toIntOrNull() != null }.orEmpty()
-            val monster = Kaiju.entries.getOrNull(parts.getOrNull(5)?.toIntOrNull() ?: 0) ?: Kaiju.MOCHI
-            if (code == null) start(parts[1].toIntOrNull()?.takeIf { it in districts.indices } ?: 0,monster)
-            else play(code,date)
-            for (ch in parts[2]) {
-                val n = ch - '0'
-                if (n !in 0..7 || !move(Dir.entries[n%4],n>=4)) break
+            val monster = Kaiju.entries.getOrNull(parts.getOrNull(5)?.toIntOrNull() ?: 0)
+                ?.takeIf { it != Kaiju.STATIC } ?: Kaiju.MOCHI
+            if (parts.getOrNull(12) == "0") {
+                page = Page.HOME
+            } else if (parts.getOrNull(11) == "1" && journey != null) {
+                embark(journey!!)
+            } else {
+                if (code == null) start(parts[1].toIntOrNull()?.takeIf { it in districts.indices } ?: 0,monster)
+                else play(code,date)
+                for (ch in parts[2]) {
+                    val n = ch - '0'
+                    if (n !in 0..7 || !move(Dir.entries[n%4],n>=4)) break
+                }
             }
             clearEffect()
         }
     }
 
     fun save(): String {
-        if (!hasRun) return ""
-        val steps = history.joinToString("") {
+        val steps = if (aboard) "" else history.joinToString("") {
             (it.dir.ordinal + if (it.flame.isEmpty()) 0 else 4).toString()
         }
         val scores = records.keys.sorted().takeLast(32).joinToString(",") {
@@ -111,7 +141,46 @@ class Session(saved: String = "", var today: String = "19700101") {
             "$it:${score.stars}:${score.moves}"
         }
         return listOf(best.joinToString(","),level,steps,contract?.code.orEmpty(),day,
-            city.kaiju.ordinal,personal.joinToString(","),scores).joinToString("|")
+            city.kaiju.ordinal,personal.joinToString(","),scores,recordStage,style.ordinal,
+            journey?.encode().orEmpty(),if (aboard) 1 else 0,if (hasRun) 1 else 0).joinToString("|")
+    }
+
+    fun embark(run: Journey) {
+        val next = run.district()
+        journey = run.copy(inputs="")
+        aboard = true
+        recruit = run.kaiju
+        contract = null
+        day = ""
+        level = (run.stage-1)%3
+        opening = next.start
+        val tiles = opening.tiles.replaceRange(opening.hero.index,opening.hero.index+1,"@")
+        district = District(ports[run.stage-1],next.route.size,tiles.chunked(8))
+        reset()
+        for (c in run.inputs) {
+            val n = c.digitToIntOrNull(20) ?: break
+            skill = Skill.entries[maxOf(0,n/4-1)]
+            if (!move(Dir.entries[n%4],n/4==1)) break
+        }
+        clearEffect()
+    }
+
+    private fun disembark() {
+        if (ended) journey = null
+        aboard = false
+    }
+
+    private fun useSkill(power: Skill) {
+        if (!aboard || finished || !city.kit.available(power)) return
+        fire = false
+        skill = if (skill == power) Skill.NONE else power
+        page = Page.GAME
+    }
+
+    private fun choose(index: Int) {
+        val run = expedition ?: return
+        if (!selecting) return
+        embark(run.advance(city,run.choices()[index]))
     }
 
     fun stars() = if (!won) 0 else 1 + (if (city.hp == 3) 1 else 0) + (if (city.moves <= district.par) 1 else 0)
@@ -120,10 +189,12 @@ class Session(saved: String = "", var today: String = "19700101") {
         animation = null
         playedAt = -10000
         fire = false
+        skill = Skill.NONE
         cancel()
     }
 
     fun start(index: Int, monster: Kaiju = Kaiju.MOCHI) {
+        disembark()
         level = index
         contract = null
         day = ""
@@ -134,6 +205,7 @@ class Session(saved: String = "", var today: String = "19700101") {
     }
 
     fun play(contract: Contract, date: String = "") {
+        disembark()
         this.contract = contract
         day = date
         if (date.isEmpty()) selection = contract
@@ -167,20 +239,26 @@ class Session(saved: String = "", var today: String = "19700101") {
     fun move(d: Dir, blast: Boolean = fire): Boolean {
         if (!canMove) return false
         cancel()
-        val t = city.step(d,blast)
+        val t = city.step(d,blast,skill)
         playedAt = clock
         animation = t
         if (!t.valid) return false
         fire = false
         history.add(t)
         city = t.after
-        if (won) record()
+        if (aboard) {
+            val run = journey!!
+            val mode = if (blast) 1 else if (skill==Skill.NONE) 0 else 1+skill.ordinal
+            journey = run.copy(inputs=run.inputs+(mode*4+d.ordinal).digitToChar(20))
+            if (rescued) recordStage = maxOf(recordStage,run.stage)
+        } else if (won) record()
+        skill = Skill.NONE
         revision++
         return true
     }
 
     fun undo() {
-        if (history.isEmpty()) return
+        if (aboard || history.isEmpty()) return
         city = history.removeAt(history.lastIndex).before
         clearEffect()
         revision++
@@ -193,18 +271,57 @@ class Session(saved: String = "", var today: String = "19700101") {
     fun act(action: Action) {
         cancel()
         when (action) {
+            Action.EXPEDITION -> {
+                if (!underway) recruit = selection.kaiju
+                page = Page.ROUTE
+                skill = Skill.NONE
+                fire = false
+            }
+            Action.PREV_HERO, Action.NEXT_HERO -> if (!underway) {
+                val count = if (recordStage >= 5) 4 else 3
+                recruit = Kaiju.entries[(recruit.ordinal+(if (action==Action.PREV_HERO) count-1 else 1))%count]
+            }
+            Action.OUTFIT -> {
+                val available = Style.entries.filter { it.required<=recordStage }
+                style = available[(style.ordinal+1)%available.size]
+                revision++
+            }
+            Action.LAUNCH -> if (page == Page.ROUTE) {
+                if (underway) embark(journey!!) else embark(Journey(Random.nextInt(1000000),recruit))
+            }
+            Action.ABANDON -> if (underway) page = Page.ABANDON
+            Action.RETIRE -> if (page == Page.ABANDON) {
+                journey = null
+                if (aboard) {
+                    aboard = false
+                    hasRun = false
+                    history.clear()
+                    city = districts[0].start()
+                    level = 0
+                    clearEffect()
+                }
+                revision++
+                page = Page.ROUTE
+            }
+            Action.GEAR -> if (aboard && !finished) page = Page.GEAR
+            Action.LONG_TAIL -> useSkill(Skill.TAIL)
+            Action.CHARGE -> useSkill(Skill.CHARGE)
+            Action.ROAR -> useSkill(Skill.ROAR)
+            Action.PICK1, Action.PICK2, Action.PICK3 -> choose(action.ordinal-Action.PICK1.ordinal)
             Action.UNDO -> undo()
             Action.GUIDE -> { guideOrigin = page; page = Page.GUIDE }
-            Action.MAP -> { page = Page.HOME; fire = false }
+            Action.MAP -> { page = Page.HOME; fire = false; skill = Skill.NONE }
             Action.CLOSE -> page = when (page) {
                 Page.GUIDE -> guideOrigin
-                Page.HOME -> if (hasRun) Page.GAME else Page.HOME
-                Page.DISTRICTS, Page.CODE -> Page.HOME
+                Page.HOME -> if (hasRun && !ended) Page.GAME else Page.HOME
+                Page.DISTRICTS, Page.CODE, Page.ROUTE -> Page.HOME
+                Page.ABANDON -> Page.ROUTE
                 else -> Page.GAME
             }
-            Action.RESTART -> if (history.isNotEmpty()) page = Page.RESTART
-            Action.CONFIRM, Action.RETRY -> reset()
+            Action.RESTART -> if (!aboard && history.isNotEmpty()) page = Page.RESTART
+            Action.CONFIRM, Action.RETRY -> if (!aboard) reset()
             Action.NEXT -> when {
+                aboard -> page = Page.ROUTE
                 day.isNotEmpty() -> page = Page.HOME
                 contract != null -> { selection = contract!!; roll(); play(selection) }
                 level == districts.lastIndex -> page = Page.HOME
@@ -227,8 +344,9 @@ class Session(saved: String = "", var today: String = "19700101") {
             Action.PLAY -> play(selection)
             Action.DAILY -> play(daily,today)
             Action.CLASSIC -> page = Page.DISTRICTS
-            Action.RESUME -> if (hasRun) page = Page.GAME
+            Action.RESUME -> if (hasRun && !ended) page = Page.GAME
             Action.FIRE -> if (canMove && city.kaiju == Kaiju.EMBER && city.cooldown == 0) {
+                skill = Skill.NONE
                 fire = !fire
                 if (animation?.problem != null) animation = null
             }
@@ -237,6 +355,39 @@ class Session(saved: String = "", var today: String = "19700101") {
     }
 
     fun key(key: String) {
+        if (page == Page.ROUTE) {
+            when (key) {
+                "ArrowLeft" -> act(Action.PREV_HERO)
+                "ArrowRight" -> act(Action.NEXT_HERO)
+                "Enter" -> act(Action.LAUNCH)
+                "x" -> act(Action.ABANDON)
+                "c" -> act(Action.OUTFIT)
+                "m", "Escape", "Backspace" -> act(Action.CLOSE)
+            }
+            return
+        }
+        if (page == Page.GEAR || (aboard && page == Page.GAME)) {
+            when (key) {
+                "m" -> act(Action.MAP)
+                "e" -> act(Action.EXPEDITION)
+                "Escape", "Backspace" -> when {
+                    page == Page.GEAR -> act(Action.CLOSE)
+                    fire -> act(Action.FIRE)
+                    skill != Skill.NONE -> useSkill(Skill.NONE)
+                    else -> act(Action.EXPEDITION)
+                }
+                "g" -> act(if (page==Page.GEAR) Action.CLOSE else Action.GEAR)
+                "q" -> act(Action.ROAR)
+                "t" -> act(Action.LONG_TAIL)
+                "x" -> act(Action.CHARGE)
+                "1","2","3" -> if (selecting) choose(key.toInt()-1)
+                "Enter" -> if (ended) act(Action.EXPEDITION)
+                else -> if (page == Page.GAME && !finished && key !in listOf("r","z","u")) {
+                    moveKey(key)
+                }
+            }
+            return
+        }
         if (page == Page.CODE) {
             when (key) {
                 "Escape" -> act(Action.CLOSE)
@@ -256,6 +407,7 @@ class Session(saved: String = "", var today: String = "19700101") {
                 "Enter" -> act(Action.PLAY)
                 "r" -> act(Action.ROLL)
                 "d" -> act(Action.DAILY)
+                "e" -> act(Action.EXPEDITION)
                 "c" -> act(Action.CODE)
                 "m" -> act(Action.CLASSIC)
                 "Escape","Backspace" -> act(Action.RESUME)
@@ -266,11 +418,16 @@ class Session(saved: String = "", var today: String = "19700101") {
         if (page != Page.GAME) {
             if (key in listOf("Escape", "h", "?", "Backspace")) act(Action.CLOSE)
             else if (key == "Enter" && page == Page.RESTART) act(Action.CONFIRM)
+            else if (key == "Enter" && page == Page.ABANDON) act(Action.RETIRE)
             else if (key == "Enter" && page == Page.GUIDE) act(Action.CLOSE)
             else if (page == Page.DISTRICTS && key in listOf("1","2","3"))
                 start(key.toInt()-1,selection.kaiju)
             return
         }
+        moveKey(key)
+    }
+
+    private fun moveKey(key: String) {
         when (key) {
             "w","ArrowUp" -> move(Dir.UP)
             "s","ArrowDown" -> move(Dir.DOWN)
@@ -294,7 +451,7 @@ class Session(saved: String = "", var today: String = "19700101") {
         val dx = (x-BOARD_X) / TILE - city.hero.x
         val dy = (y-ui.boardY) / TILE - city.hero.y
         if (abs(dx) + abs(dy) == 1 && x in 16..271 && y in ui.boardY until ui.boardY+256) {
-            preview = city.step(direction(dx,dy),fire)
+            preview = city.step(direction(dx,dy),fire,skill)
         }
     }
 
@@ -306,7 +463,7 @@ class Session(saved: String = "", var today: String = "19700101") {
         if (distance >= 12) dragged = true
         if (dragged) {
             val d = if (distance < 10) null else direction(dx,dy)
-            if (d != preview?.dir) preview = d?.let { city.step(it,fire) }
+            if (d != preview?.dir) preview = d?.let { city.step(it,fire,skill) }
         }
     }
 

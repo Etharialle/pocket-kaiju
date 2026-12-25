@@ -63,6 +63,18 @@ private val ember = mint + mapOf('h' to 0xffcf88,'g' to 0xff7544,'G' to 0xe83442
     's' to 0x92224b,'p' to 0xffec57,'r' to 0xdf3440,'b' to 0xffc76e)
 private val surf = mint + mapOf('h' to 0xb3ffff,'g' to 0x60dcff,'G' to 0x487aff,
     's' to 0x4150b3,'p' to 0xae95ff,'r' to 0xff9fbe,'b' to 0xb0fff8)
+private val voltage = mint + mapOf('h' to 0xffe2ff,'g' to 0xd687ff,'G' to 0x9951d8,
+    's' to 0x58308f,'p' to 0xffea62,'r' to 0xffa4bc,'b' to 0xfff4ae)
+private val fang = mint + mapOf('h' to 0xffaba4,'g' to 0xe64763,'G' to 0x9c2d52,
+    's' to 0x642342,'p' to 0x242445,'r' to 0x762550,'b' to 0x474567,'w' to GOLD)
+
+fun Pixels.rival(x: Int,y: Int) {
+    art(adult,fang,x-15,y-15,flip=true)
+    // Heavy brow, ivory horns and a pair of tusks distinguish Wild Fang from the party.
+    art(listOf("#......","###....","#ww##..",".#www#.","..#####"),mint,x-9,y-16)
+    art(listOf("....#","..###","###.."),mint,x-6,y-8)
+    art(listOf("##...##","ww#.#ww","w#...#w","#.....#"),mint,x-12,y+1)
+}
 private val flameCrown = listOf(
     ".....#.......#..", "..#.#g#...#.#g#.", "..##gp#..##gp##.",
     ".#ggpp###ggpp#..", ".#gpphpgpphp#...", "..#GGppppGG#....")
@@ -75,6 +87,7 @@ fun Pixels.monster(x: Int, y: Int, baby: Boolean, flip: Boolean, size: Int = 1, 
         Kaiju.MOCHI -> mint
         Kaiju.EMBER -> ember
         Kaiju.BUBBLES -> surf
+        Kaiju.STATIC -> voltage
     }
     if (baby) {
         art(hatch,honey,x,y,size,flip)
@@ -86,6 +99,10 @@ fun Pixels.monster(x: Int, y: Int, baby: Boolean, flip: Boolean, size: Int = 1, 
         art(lines,colors,x+dx*size,y+top*size,size,flip)
     }
     when (kind) {
+        Kaiju.STATIC -> {
+            feature(listOf("...######","..#pppp#.",".#ppp##..","#pppppp#.","###ppp#..","..#pp#...","..#p#...."),5,0)
+            feature(listOf("#ppp#..", ".#ppp#.", "..#ppp#"),6,12)
+        }
         Kaiju.EMBER -> {
             feature(flameCrown,7,-1)
             feature(listOf("##...","..###"),15,8)

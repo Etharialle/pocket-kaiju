@@ -70,20 +70,22 @@ enum class Outcome { PLAYING, RESCUED, HURT, TAIL }
 enum class Kaiju(val title: String, val power: String, val color: Int) {
     MOCHI("Mochi", "Wide tail sweeps smash whole corners.", GREEN),
     EMBER("Ember", "Breathe fire up to three tiles away.", 0xff9268),
-    BUBBLES("Bubbles", "Swim canals. Gold towers stay put.", 0x7bdfff)
+    BUBBLES("Bubbles", "Swim canals. Gold towers stay put.", 0x7bdfff),
+    STATIC("Static", "Two hearts. Free roar every city.", 0xe8a7ff)
 }
 
 data class City(
     val tiles: String, val hero: Pos, val facing: Dir = Dir.UP,
     val hp: Int = 3, val moves: Int = 0, val wrecked: Int = 0,
     val result: Outcome = Outcome.PLAYING, val kaiju: Kaiju = Kaiju.MOCHI,
-    val cooldown: Int = 0
+    val cooldown: Int = 0,
+    val kit: Kit = Kit(), val boss: Boss? = null
 ) {
     operator fun get(p: Pos) = if (p.inside) tiles[p.index] else ' '
     fun aimedAt(p: Pos): List<Dir> = Dir.entries.filter { d ->
         var q = p + d
         while (q.inside && !get(q).building() && !get(q).tank()) q += d
-        get(q) == if (d.dx == 0) 'V' else 'H'
+        get(q) == (if (d.dx == 0) 'V' else 'H') && !kit.silenced(q)
     }
 }
 
@@ -93,20 +95,36 @@ data class Turn(
     val before: City, val dir: Dir, val after: City,
     val sweep: List<Pos> = emptyList(), val smashed: List<Pos> = emptyList(),
     val bridge: Pos? = null, val tanks: Int = 0, val shoves: List<Shove> = emptyList(),
-    val problem: String? = null, val flame: List<Pos> = emptyList()
+    val problem: String? = null, val flame: List<Pos> = emptyList(),
+    val skill: Skill = Skill.NONE, val bossHit: Boolean = false,
+    val bossShot: Boolean = false, val guarded: Boolean = false
 ) {
     val shot get() = after.hp < before.hp
     val valid get() = problem == null
 }
 
 // The same pure function drives aim previews, animations, replays and undo.
-fun City.step(d: Dir, fire: Boolean = false): Turn {
-    val to = if (fire) hero else hero + d
+fun City.step(d: Dir, fire: Boolean = false, skill: Skill = Skill.NONE): Turn {
+    val front = hero + d
+    val slam = !fire && boss != null && front == boss.pos
+    val charge = skill == Skill.CHARGE
+    val to = when {
+        fire || slam -> hero
+        charge -> front + d
+        else -> front
+    }
     fun blocked(msg: String) = Turn(this, d, this, problem = msg)
     if (result != Outcome.PLAYING) return blocked("Round over")
+    if (skill != Skill.NONE && (fire || !kit.available(skill))) return blocked("Not ready")
+    if (slam && boss.guard) return blocked("Dodge first")
+    if (charge && (slam || !get(front).building() || !get(to).building() ||
+            (kaiju == Kaiju.BUBBLES && get(front) == 'G'))) return blocked("Need two towers")
+    if (skill == Skill.ROAR && !nearTanks()) return blocked("No tanks nearby")
+    if (!fire && get(to) == '*' && boss != null) return blocked("Boss still up")
     if (!to.inside) return blocked("City limits")
     if (fire && (kaiju != Kaiju.EMBER || cooldown > 0)) return blocked("Fire not ready")
-    if (!fire && get(to) == '~' && kaiju != Kaiju.BUBBLES) return blocked("Deep water")
+    val swim = !fire && !slam && get(to) == '~' && kaiju != Kaiju.BUBBLES
+    if (swim && kit.swims == 0) return blocked("Deep water")
     if (!fire && get(to) == 'G' && kaiju == Kaiju.BUBBLES) return blocked("Solid tower")
     val flame = mutableListOf<Pos>()
     if (fire) {
@@ -121,11 +139,18 @@ fun City.step(d: Dir, fire: Boolean = false): Turn {
     val oldTail = facing.back
     val newTail = d.back
     val sweep = when {
-        fire || d == facing -> emptyList()
+        fire || slam || d == facing -> emptyList()
         kaiju != Kaiju.MOCHI -> if (d == facing.back) emptyList() else listOf(hero + newTail)
         d == facing.back -> listOf(hero + d.left, hero + d.right, hero + d + d.left, hero + d + d.right)
         else -> listOf(hero + oldTail, hero + oldTail + newTail, hero + newTail)
-    }.filter { it.inside }
+    }.filter { it.inside }.toMutableList()
+    if (skill == Skill.TAIL) {
+        if (sweep.isEmpty()) return blocked("Turn to sweep")
+        val far = sweep.map { p -> Pos(p.x*2-hero.x,p.y*2-hero.y) }
+        sweep.addAll(far.filter { it.inside })
+    }
+    val bossHit = boss != null && !boss.guard && (slam || boss.pos in sweep || boss.pos in flame)
+    val nextBoss = boss?.afterHit(bossHit)
     val map = tiles.toCharArray()
     val smashed = mutableListOf<Pos>()
     val shoves = mutableListOf<Shove>()
@@ -154,7 +179,7 @@ fun City.step(d: Dir, fire: Boolean = false): Turn {
                 val dest = p + push
                 if (fire) {
                     tanks++
-                } else if (dest.inside && map[dest.index] in ".+:=" && dest != to && dest != hero) {
+                } else if (dest.inside && map[dest.index] in ".+:=" && dest != to && dest != hero && dest != boss?.pos) {
                     map[dest.index] = tile
                     shoves.add(Shove(p,dest,tile == 'V',false))
                 } else {
@@ -180,12 +205,19 @@ fun City.step(d: Dir, fire: Boolean = false): Turn {
     }
     val rescue = !fire && get(to) == '*'
     if (fire) flame.forEach { strike(it,d) }
-    else if (!rescue) strike(to, d)
-    val moved = copy(tiles = map.concatToString(), hero = to, facing = if (fire) facing else d,
+    else if (!rescue && !slam) {
+        if (charge) strike(front,d)
+        strike(to,d)
+    }
+    val moved = copy(tiles = map.concatToString(), hero = to, facing = if (fire || slam) facing else d,
         moves = moves + 1, wrecked = wrecked + damage,
+        kit = kit.spend(skill,swim,hero), boss = nextBoss,
         cooldown = if (fire) 2 else (cooldown - 1).coerceAtLeast(0))
     // Reaching the baby ends the turn before the volley. Each exposed lane costs one heart.
-    val health = if (rescue || hitBaby) hp else (hp - moved.aimedAt(to).size).coerceAtLeast(0)
+    val bossShot = boss != null && !bossHit && boss.threatens(to,moves)
+    val incoming = moved.aimedAt(to).size + if (bossShot) 1 else 0
+    val guarded = incoming > 0 && kit.armor > 0 && to.distance(tilePos(tiles.indexOf('*'))) <= 1 + kit.armor
+    val health = if (rescue || hitBaby) hp else (hp - incoming + if (guarded) 1 else 0).coerceAtLeast(0)
     val outcome = when {
         hitBaby -> Outcome.TAIL
         rescue -> Outcome.RESCUED
@@ -193,7 +225,7 @@ fun City.step(d: Dir, fire: Boolean = false): Turn {
         else -> Outcome.PLAYING
     }
     return Turn(this, d, moved.copy(hp = health, result = outcome), sweep, smashed, madeBridge, tanks, shoves,
-        flame = flame)
+        flame = flame, skill = skill, bossHit = bossHit, bossShot = bossShot, guarded = guarded)
 }
 
 fun direction(dx: Int, dy: Int) =

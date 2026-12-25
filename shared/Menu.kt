@@ -24,7 +24,7 @@ fun Pixels.home(s: Session,ui: Layout,tick: Int) {
     val foot = ui.footerY+34
     if (ui.height-foot > 17) {
         val y0 = foot+(ui.height-foot)/2-4
-        text("Pocket Kaiju  /  0.2",144,y0,0x827ca8,center=true)
+        text("Pocket Kaiju  /  0.3",144,y0,0x827ca8,center=true)
     }
 }
 
@@ -71,6 +71,12 @@ private fun Pixels.dailyTile(b: Button,s: Session) {
 fun Pixels.menuControl(b: Button, s: Session): Boolean {
     val cy = b.y+b.h/2 + if (s.pressed == b.action) 2 else 0
     when (b.action) {
+        Action.EXPEDITION -> if (s.page == Page.HOME) expeditionTile(b,s) else return false
+        Action.PREV_HERO, Action.NEXT_HERO -> arrow(b.x+b.w/2,cy,
+            if (b.action==Action.PREV_HERO) Dir.LEFT else Dir.RIGHT,GOLD,true)
+        Action.OUTFIT -> wardrobe(b,s)
+        Action.PICK1, Action.PICK2, Action.PICK3 -> rewardCard(b,s)
+        Action.LONG_TAIL, Action.CHARGE, Action.ROAR -> skillCard(b,s)
         Action.MOCHI,Action.EMBER,Action.BUBBLES ->
             portrait(b,s,Kaiju.entries[b.action.ordinal-Action.MOCHI.ordinal])
         Action.PREV,Action.NEXT_GOAL -> {

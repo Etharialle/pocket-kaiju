@@ -16,6 +16,10 @@ class Layout(val height: Int) {
     val playY = selectY+91+space
     val dailyY = playY+44+space
     val footerY = dailyY+63+space
+    val chartY = header+32+space
+    val chartH = 131+space*2
+    val heroY = chartY+chartH+11+space
+    val launchY = heroY+128+space*2
 
     fun buttons(s: Session): List<Button> = when (s.page) {
         Page.HOME -> listOf(
@@ -28,11 +32,34 @@ class Layout(val height: Int) {
             Button(Action.DIFFICULTY,13,selectY+52,88,32),
             Button(Action.CODE,108,selectY+52,121,32),
             Button(Action.ROLL,236,selectY+52,39,32),
-            Button(Action.PLAY,13,playY,262,37,"Play city"),
+            Button(Action.PLAY,13,playY,117,37,"Play city"),
+            Button(Action.EXPEDITION,137,playY,138,37,"Expedition"),
             Button(Action.DAILY,13,dailyY,262,54),
             Button(Action.CLASSIC,13,footerY,127,34,"Classic"),
-            if (s.hasRun) Button(Action.RESUME,148,footerY,127,34,"Resume")
+            if (s.hasRun && !s.ended) Button(Action.RESUME,148,footerY,127,34,"Resume")
             else Button(Action.GUIDE,148,footerY,127,34,"Guide")
+        )
+        Page.ROUTE -> buildList {
+            if (!s.underway) {
+                add(Button(Action.PREV_HERO,13,heroY,38,64))
+                add(Button(Action.NEXT_HERO,237,heroY,38,64))
+            }
+            add(Button(Action.OUTFIT,13,heroY+70,262,31))
+            add(Button(Action.LAUNCH,13,launchY,262,38,if (s.underway) "Continue run" else "Start expedition"))
+            if (s.underway) {
+                add(Button(Action.CLOSE,13,launchY+46,127,32,"Home"))
+                add(Button(Action.ABANDON,148,launchY+46,127,32,"Retire"))
+            } else add(Button(Action.CLOSE,13,launchY+46,262,32,"Home"))
+        }
+        Page.GEAR -> listOf(
+            Button(Action.LONG_TAIL,34,mid-108,220,45),
+            Button(Action.CHARGE,34,mid-57,220,45),
+            Button(Action.ROAR,34,mid-6,220,45),
+            Button(Action.CLOSE,34,mid+132,220,34,"Back")
+        )
+        Page.ABANDON -> listOf(
+            Button(Action.CLOSE,38,mid+23,102,34,"Cancel"),
+            Button(Action.RETIRE,148,mid+23,102,34,"Retire")
         )
         Page.CODE -> buildList {
             for (i in 1..9) add(Button(Action.entries[Action.DIGIT0.ordinal+i],
@@ -55,6 +82,16 @@ class Layout(val height: Int) {
         )
         Page.GAME -> when {
             s.finished && s.elapsed <= 420 -> emptyList()
+            s.selecting -> listOf(
+                Button(Action.PICK1,34,mid-83,220,61),
+                Button(Action.PICK2,34,mid-15,220,61),
+                Button(Action.PICK3,34,mid+53,220,61),
+                Button(Action.EXPEDITION,34,mid+127,220,32,"Save and rest")
+            )
+            s.ended -> listOf(
+                Button(Action.EXPEDITION,36,mid+48,216,36,"New expedition"),
+                Button(Action.MAP,36,mid+92,216,33,"Home")
+            )
             s.finished -> listOf(
                 Button(Action.UNDO, 37, mid+57, 87, 35, "Undo"),
                 Button(if (s.won) Action.NEXT else Action.CONFIRM, 132, mid+57, 119, 35,
@@ -74,8 +111,13 @@ class Layout(val height: Int) {
             }
             else -> buildList {
                 add(Button(Action.MAP, 12, header+1, 146, 34))
-                add(Button(Action.UNDO, 13, buttonsY, 79, 34, "Undo"))
-                add(Button(Action.RESTART, 99, buttonsY, 90, 34, "Restart"))
+                if (s.expedition != null) {
+                    add(Button(Action.GEAR, 13, buttonsY, 79, 34, "Gear"))
+                    add(Button(Action.EXPEDITION, 99, buttonsY, 90, 34, "Route"))
+                } else {
+                    add(Button(Action.UNDO, 13, buttonsY, 79, 34, "Undo"))
+                    add(Button(Action.RESTART, 99, buttonsY, 90, 34, "Restart"))
+                }
                 add(Button(Action.GUIDE, 196, buttonsY, 79, 34, "Guide"))
                 if (s.city.kaiju == Kaiju.EMBER) add(Button(Action.FIRE,13,messageY,47,41))
             }

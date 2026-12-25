@@ -1,22 +1,28 @@
 # Pocket Kaiju backlog
 
-Version 0.2 includes generated and classic cities, three difficulties, shareable codes, six objectives, three kaiju and a daily rescue. These are ideas for later playtests. The order is a proposal.
+The checklist separates shipped features from ideas for future playtests. The order of the remaining work is a proposal.
 
-## Next candidate — Expedition
+## Shipped in 0.3 — Expedition
 
-- [ ] Connect ten generated districts into one run. Carry damage, chosen abilities and decisions into the next city. End the run on defeat and keep earned unlocks.
-- [ ] Offer a choice of three upgrades after each rescue. Preview the effects before the player picks.
-- [ ] Add **Reinforced Scales** for another heart, **Extra Vertebrae** for a longer tail and **Little Swimmer** for one water crossing per city.
-- [ ] Add **Terrifying Roar** to disable nearby tanks, **Thick Skull** for a two-building charge, **Protective Instinct** for armor near the hatchling and **Regeneration** to regain one heart between cities.
-- [ ] Give cities five and ten a boss encounter. Prototype a military mech first, then test helicopters and rival kaiju.
-- [ ] Save a run between cities and restore it offline. Keep unlockable characters and cosmetics after a failed expedition.
+- [x] Link ten generated districts on a route map. Carry damage and gear between cities. Defeat or retirement ends the run.
+- [x] Offer three distinct upgrades after each of the first nine rescues. Preview the effect and health going into the next city.
+- [x] Add **Reinforced Scales** for another heart, **Extra Vertebrae** for a longer tail and **Little Swimmer** for an extra water step per city.
+- [x] Add **Terrifying Roar** to silence nearby tanks, **Thick Skull** for a two-building charge, **Protective Instinct** for armor near the hatchling and **Regeneration** to regain health between cities.
+- [x] Fight **Iron Guard** in city five. Face the **Sky Lance** helicopter or the rival kaiju **Wild Fang** in city ten. Show the next attack and check a safe route before play.
+- [x] Save moves and pending upgrade choices offline. Keep the Expedition available while playing a single city or the daily rescue.
+- [x] Unlock the **Sun Scarf**, **Static** and **Crown** at three, five and ten rescues in one run. Static starts with two hearts and a free roar each city. Keep rewards and the best rescue count after defeat.
+
+## Expedition playtests
+
+- [ ] Compare how often players choose each upgrade, especially when they arrive at a boss with one heart. Check if healing crowds out tactical skills.
+- [ ] Watch first-time players fight all three bosses. Check whether they spot the next strike and know when to dodge after landing a hit.
+- [ ] Test a long run on physical Android phones, including a process restart at the upgrade screen and a switch to the daily rescue.
 
 ## More tactical choices
 
 - [ ] **Family Reunion** — rescue several hatchlings in one city. Show which still need help and make the route checker account for each rescue.
 - [ ] **Absolute Menace** — maximize destruction in 20 turns. Track a separate high score and include a tie breaker.
 - [ ] **Rumble** — trigger earthquakes, then spend a turn recovering. Preview the next tank volley before committing.
-- [ ] **Static** — disable nearby military units in exchange for lower starting health.
 - [ ] **Pip** — leap over obstacles with a shorter, weaker tail.
 - [ ] Add collapsing bridges, spreading fires and rising water. Telegraph each change and check solvability with the hazard clock running.
 - [ ] Expand the map generator with winding waterways, more street layouts and difficulty tuned from playtest results. Preserve the meaning of existing city codes.

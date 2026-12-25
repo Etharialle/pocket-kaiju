@@ -76,7 +76,7 @@ class GameTest {
             }
             return null
         }
-        for ((i,level) in districts.withIndex()) for (kaiju in Kaiju.entries) {
+        for ((i,level) in districts.withIndex()) for (kaiju in Kaiju.entries.take(3)) {
             val route = solve(level.start(kaiju),level.par)
             println("${level.name} $kaiju $route")
             assertNotNull("${level.name} $kaiju",route)

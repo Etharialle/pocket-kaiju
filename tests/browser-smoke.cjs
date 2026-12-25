@@ -71,8 +71,53 @@ async function run(browser) {
     assert.equal(final[0],"3,0,0");
     assert.equal(final[6],"3,3,3,3,3,3");
     assert.equal(final[7],"20261225:3:19");
+    await key("m");
+    await key("e");
+    await key("Enter");
+    assert.equal((await read())[11],"1");
+    assert.equal((await read())[10].split(":")[1],"2"); // Bubbles
+
+    // Replay a known journey using the same directions as the JVM tests.
+    const fixture = final.slice();
+    fixture[10] = "3047:0:3::0:0:";
+    fixture[11] = "1";
+    await page.evaluate(save => writeGame(save),fixture.join("|"));
+    await page.setViewportSize({width:1440,height:932});
+    await page.reload();
+    const trip = [
+        "RUUUUUURR","DDDDDDDLL","RRDRRRDDRD","DDLLLDLLDDLD","LUUUUURRRRULRURR",
+        "ULLLLUUURRUULLLL","RRRRUURRURU","RRRUURRUUURU","DDDRDRRRRDDD","URRRLRRLRRRRUURUUU"
+    ];
+    for (const [i,route] of trip.entries()) {
+        await walk(route);
+        const cleared = await read();
+        assert.equal(cleared[8],String(i+1),"Expedition city "+(i+1));
+        if (i===4) {
+            await key("m");
+            await key("d");
+            assert.equal((await read())[11],"0");
+            await page.reload();
+            await key("m");
+            await key("e");
+            await key("Enter");
+            assert.equal((await read())[10],cleared[10]);
+            await tap(140,182); // choose the first card on a restored upgrade screen
+        } else if (i<9) await key("1");
+        if (i<9) assert.equal((await read())[10].split(":")[3].length,i+1);
+    }
+    await key("Enter");
+    await key("ArrowLeft");
+    await key("c");
+    await key("c");
+    await key("Enter");
+    const veteran = await read();
+    assert.deepEqual(veteran[10].split(":").slice(1),["3","2","","0","0",""]);
+    assert.equal(veteran[9],"2"); // Crown
+    assert.equal(veteran[7],final[7]);
+    assert.equal(veteran[6],final[6]);
+    assert.equal(veteran[0],final[0]);
     assert.deepEqual(errors,[]);
-    console.log("Offline browser checks passed for six goals, daily, touch, replay and classic.");
+    console.log("Offline checks passed for six goals, daily, classic, touch, all ten Expedition cities and unlocks.");
 }
 
 (async () => {

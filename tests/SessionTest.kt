@@ -103,8 +103,14 @@ class SessionTest {
             val ui = Layout(height)
             val s = Session()
             for (action in listOf(Action.MAP,Action.CODE,Action.CLOSE,Action.GUIDE,Action.CLOSE,
-                    Action.CLASSIC,Action.LEVEL1,Action.MAP,Action.EMBER,Action.PLAY,Action.GUIDE)) {
+                    Action.CLASSIC,Action.LEVEL1,Action.MAP,Action.EMBER,Action.PLAY,Action.GUIDE,
+                    Action.CLOSE,Action.MAP,Action.EXPEDITION,Action.LAUNCH,Action.PICK1,Action.GEAR,Action.CLOSE,
+                    Action.GUIDE,Action.CLOSE,Action.EXPEDITION,Action.ABANDON,Action.CLOSE,Action.LAUNCH)) {
                 s.act(action)
+                if (action==Action.LAUNCH && s.expedition!!.stage==1 && s.recordStage==0) {
+                    for (dir in s.expedition!!.district().route) assertTrue(s.move(dir))
+                    s.clock+=500
+                }
                 Pixels(WIDTH,height).render(s,ui)
                 val controls = ui.buttons(s)
                 for (b in controls) {

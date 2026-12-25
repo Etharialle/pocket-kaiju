@@ -40,7 +40,7 @@ enum class Difficulty(val title: String) { CALM("Calm"), BOLD("Bold"), WILD("Wil
 
 // A six-digit city code carries the full ruleset. A date is only used to choose today's code.
 data class Contract(val number: Int, val kaiju: Kaiju, val goal: Goal, val difficulty: Difficulty) {
-    init { require(number in 0..9999) }
+    init { require(number in 0..9999 && kaiju != Kaiju.STATIC) }
     val code: String get() {
         val preset = goal.ordinal * 9 + difficulty.ordinal * 3 + kaiju.ordinal
         return (preset*10000 + number).toString().padStart(6,'0')
@@ -64,7 +64,7 @@ data class Contract(val number: Int, val kaiju: Kaiju, val goal: Goal, val diffi
 fun String.prettyDate() = take(4) + "-" + substring(4,6) + "-" + takeLast(2)
 
 // Integer-only shuffle so Kotlin/JVM and Kotlin/JS deal the same map.
-private class Dice(seed: Int) {
+internal class Dice(seed: Int) {
     private var state = if (seed == 0) 1 else seed
     fun pick(n: Int): Int {
         var x = state

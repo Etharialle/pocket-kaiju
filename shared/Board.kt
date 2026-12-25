@@ -48,7 +48,7 @@ fun Pixels.board(s: Session, ui: Layout, tick: Int) {
     val event = s.animation
     val age = s.elapsed
     val aim = s.preview
-    val moving = event != null && event.valid && event.flame.isEmpty() && age in 0..209
+    val moving = event != null && event.valid && event.before.hero != event.after.hero && age in 0..209
     val city = if (moving && age < 75) event.before else current
     val shake = if (event != null && (event.smashed.isNotEmpty() || event.shot) && age in 70..204)
         (age/25 % 3)-1 else 0
@@ -76,7 +76,7 @@ fun Pixels.board(s: Session, ui: Layout, tick: Int) {
     // Dotted lines show live fire, with buildings providing cover.
     for (i in 0..63) {
         val gun = city.tiles[i]
-        if (!gun.tank()) continue
+        if (!gun.tank() || city.kit.silenced(tilePos(i),next=true)) continue
         val p = Pos(i%8,i/8)
         for (d in if (gun == 'H') listOf(Dir.LEFT,Dir.RIGHT) else listOf(Dir.UP,Dir.DOWN)) {
             var q = p + d
@@ -116,6 +116,10 @@ fun Pixels.board(s: Session, ui: Layout, tick: Int) {
             'H','V' -> {
                 if (event == null || age !in 75..270 || event.shoves.none { it.dest==p })
                     tank(x,y,t == 'V')
+                if (city.kit.silenced(p,next=true)) {
+                    brackets(x,y,12,0xce9aff)
+                    text("Z",x+7,y-12,PAPER,shadow=INK)
+                }
             }
             '*' -> if (!s.won) {
                 oval(x,y+9,11,3,0x292340)
@@ -127,9 +131,46 @@ fun Pixels.board(s: Session, ui: Layout, tick: Int) {
         }
     }
 
+    city.boss?.let { boss ->
+        for (i in 0..63) {
+            val p = tilePos(i)
+            if (!boss.threatens(p,city.moves)) continue
+            val a = px(p)
+            val b = py(p)
+            val color = if (tick%12<6) 0xff5fb9 else 0xff9cd8
+            brackets(a,b,13,color)
+            box(a-3,b-13,7,8,INK)
+            text("!",a,b-13,color)
+        }
+        val bx = px(boss.pos)
+        val by = py(boss.pos)
+        enemy(boss.kind,bx,by,tick)
+        brackets(bx,by,15,if (boss.guard) 0x85ddff else CORAL)
+        val left = bx-boss.kind.armor*4
+        box(left-1,by+10,boss.kind.armor*8+1,5,INK)
+        for (i in 0 until boss.kind.armor) box(left+8*i,by+11,7,3,if (i<boss.hp) CORAL else 0x51465e)
+        if (boss.guard) text("Hold",bx,by-16,0x82e4ff,center=true,shadow=INK)
+    }
     val x = px(current.hero)
     val y = py(current.hero)
     if (event != null && event.valid) {
+        if (age in 0..375 && event.bossHit) {
+            val mark = event.before.boss!!.pos
+            val bx = px(mark)
+            val by = py(mark)
+            for (i in 0..7) {
+                val a = i*PI/4
+                twinkle(bx+(cos(a)*age/14).roundToInt(),by+(sin(a)*age/14).roundToInt(),GOLD)
+            }
+        }
+        if (age in 0..370 && event.skill == Skill.ROAR) {
+            for (i in 0..47) {
+                val a = i*PI/24
+                val dx = px(event.before.hero)+(cos(a)*age/4).roundToInt()
+                val dy = py(event.before.hero)+(sin(a)*age/4).roundToInt()
+                if (dx in l..l+252 && dy in top..top+252) box(dx,dy,3,3,0xe9baff)
+            }
+        }
         if (age in 0..245 && event.sweep.isNotEmpty() && current.kaiju == Kaiju.MOCHI) {
             swing(event,px(event.before.hero),py(event.before.hero),age)
         }
@@ -157,16 +198,20 @@ fun Pixels.board(s: Session, ui: Layout, tick: Int) {
     if (moving) {
         val delta = 1f-(age/210f)
         val path = delta*delta
-        val heroX = x - (event.dir.dx*32*path).roundToInt()
-        val heroY = y - (event.dir.dy*32*path).roundToInt()
+        val heroX = x - ((x-px(event.before.hero))*path).roundToInt()
+        val heroY = y - ((y-py(event.before.hero))*path).roundToInt()
+        val lift = (sin(delta*PI)*6).toInt()
         oval(heroX,heroY+12,14,4,0x22243d)
-        monster(heroX-15,heroY-15-(sin(delta*PI)*6).toInt(),false,current.facing == Dir.LEFT,kind=current.kaiju)
+        monster(heroX-15,heroY-15-lift,false,current.facing == Dir.LEFT,kind=current.kaiju)
+        if (s.expedition != null) outfit(s.style,heroX,heroY-lift,current.facing==Dir.LEFT)
     } else {
         oval(x,y+12,14,4,0x22243d)
         val tint = if (s.fire) GOLD else current.kaiju.color
         brackets(x,y,15,if (event?.shot == true && age < 480) CORAL else tint)
-        if (!(event?.shot == true && age in 210..409 && (age/55)%2 == 0))
+        if (!(event?.shot == true && age in 210..409 && (age/55)%2 == 0)) {
             monster(x-15,y-15-(tick/14%2),false,current.facing == Dir.LEFT,kind=current.kaiju)
+            if (s.expedition != null) outfit(s.style,x,y-(tick/14%2),current.facing==Dir.LEFT)
+        }
         if (current[current.hero] == '~') {
             box(x-12,y+9,24,5,0x1466a1)
             box(x-12,y+9,12,1,0x92edff)
@@ -206,6 +251,10 @@ fun Pixels.board(s: Session, ui: Layout, tick: Int) {
             val c = if (city[p] == '*') CORAL else GOLD
             brackets(px(p),py(p),14,c)
             for (i in -3..3) for (j in listOf(-1,1)) box(px(p)+i,py(p)+j*i,2,2,c)
+        }
+        if (aim.skill == Skill.CHARGE) {
+            val second = aim.after.hero
+            brackets(px(second),py(second),14,GOLD)
         }
         val p = current.hero + aim.dir
         val c = if (!aim.valid || aim.shot || aim.after.result == Outcome.TAIL) CORAL else GREEN
