@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#161631">
+<title>Pocket Kaiju 0.2</title>
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;background:#0c0c24;overscroll-behavior:none}
+body{display:grid;place-items:center;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+canvas{display:block;image-rendering:pixelated;touch-action:none;outline:none}
+#sky{position:absolute;inset:0;width:100%;height:100%}
+#game{position:relative;cursor:pointer;box-shadow:0 0 0 3px #08091d,0 20px 100px #060514c9}
+</style>
+</head>
+<body>
+<canvas id="sky" aria-hidden="true"></canvas>
+<canvas id="game" tabindex="0" aria-label="Pocket Kaiju. Reach the yellow hatchling. Swipe, tap a neighboring tile, or use the arrow keys. H opens the guide. Z undoes a move."></canvas>
+<script>
+"use strict";
+const canvas = document.querySelector('#game');
+const ctx = canvas.getContext('2d',{alpha:false});
+const sky = document.querySelector('#sky');
+const storageKey = 'pocket-kaiju-v1';
+function utcDate() {return new Date().toISOString().slice(0,10).replaceAll('-','')}
+function readGame() { try {return localStorage.getItem(storageKey)||''} catch {return ''} }
+function writeGame(data) { try {localStorage.setItem(storageKey,data)} catch {} }
+let image, pointer = null, lastFrame = -100;
+function scenery(){
+    const w=sky.width=Math.ceil(innerWidth/3), h=sky.height=Math.ceil(innerHeight/3);
+    const c=sky.getContext('2d');
+    const bg=c.createLinearGradient(0,0,0,h);
+    bg.addColorStop(0,'#100f2b'); bg.addColorStop(0.47,'#332655'); bg.addColorStop(0.75,'#844067'); bg.addColorStop(1,'#11132d');
+    c.fillStyle=bg; c.fillRect(0,0,w,h);
+    let seed=185;
+    function rand(n) { seed = seed*16807%2147483647; return Math.floor(n*seed/2147483647) }
+    function rect(x,y,b,a,col) { c.fillStyle=col; c.fillRect(x,y,b,a) }
+    for(let i=0;i<w*.65;i++){
+        const x=rand(w),y=rand(h*.63);
+        if(i%14===0){rect(x-1,y,3,1,'#766492');rect(x,y-1,1,3,'#766492')}
+        rect(x,y,1,1,i%5 ? '#554773':'#e4b5a2');
+    }
+    for(let i=0;i<w/12;i++) {
+        const x=rand(w), y=rand(h*.29)+Math.floor(h*.29), b=rand(44)+12;
+        rect(x,y,b,2,'#93508427');rect(x+4,y-2,b-10,2,'#93508427');
+    }
+    for(let z=0;z<3;z++){
+        const shade=['#3b2856','#211c40','#11132c'][z];
+        for(let x=-3;x<w;){
+            const b=9+rand(15+z*7), y=Math.floor(h*(.69+.105*z))-rand(h*.21);
+            rect(x,y,b,h-y,shade); rect(x+3,y-3,b-6,4,shade);
+            if(rand(4)===0){
+                rect(x+4,y-16,1,15,shade);
+                rect(x+4,y-16,1,1,'#ef647e');
+                rect(x+2,y-9,5,6,shade);
+            }
+            for(let a=x+2;a<x+b-2;a+=4) for(let j=y+3;j<h;j+=5)
+                if(rand(6)<2) rect(a,j,2,rand(2)+1,['#584073','#ee926f','#9f547b','#423a6c','#3a3768'][rand(5)]);
+            x+=b+rand(3);
+        }
+    }
+    rect(0,0,w,h,'#09072047');
+}
+function resize(){
+    const h=Math.max(466,Math.min(650,Math.round(innerHeight*288/innerWidth)));
+    const zoom=Math.min(innerWidth/288,innerHeight/h);
+    canvas.width=288; canvas.height=h;
+    canvas.style.width=288*zoom+'px';canvas.style.height=h*zoom+'px';
+    image=ctx.createImageData(288,h);
+    resizeGame(h);
+    scenery();
+    lastFrame=-100;
+}
+function paint(now) {
+    if(now-lastFrame >= 30){
+        const pixels=drawGame(now|0);
+        const out=image.data;
+        for(let i=0,j=0;i<pixels.length;i++){
+            const p=pixels[i];
+            out[j++]=(p>>16)&255;out[j++]=(p>>8)&255;out[j++]=p&255;out[j++]=255;
+        }
+        ctx.putImageData(image,0,0);
+        lastFrame=now;
+    }
+    requestAnimationFrame(paint);
+}
+function send(type,e,key=''){
+    const r=canvas.getBoundingClientRect();
+    const x=Math.floor((e.clientX-r.left)*288/r.width);
+    const y=Math.floor((e.clientY-r.top)*canvas.height/r.height);
+    gameInput(type,x|0,y|0,key,performance.now()|0);
+    lastFrame=-100;
+}
+function startGame(){
+    resize();
+    window.addEventListener('resize',resize);
+    canvas.addEventListener('pointerdown',e=>{
+        if(pointer!==null || e.button!==0)return;
+        e.preventDefault();
+        canvas.setPointerCapture(pointer=e.pointerId);
+        send('down',e);
+    });
+    canvas.addEventListener('pointermove',e=>{if(e.pointerId===pointer)send('drag',e)});
+    for(const type of ['pointerup','pointercancel','lostpointercapture']){
+        canvas.addEventListener(type,e=>{
+            if(pointer!==e.pointerId)return;
+            pointer=null;send(type==='pointerup'?'up':'cancel',e);
+        });
+    }
+    window.addEventListener('blur',e=>{pointer=null;send('cancel',e)});
+    window.addEventListener('keydown',e=>{
+        if(e.ctrlKey||e.metaKey||e.altKey)return;
+        const key=e.key.length===1?e.key.toLowerCase():e.key;
+        if(!/^[0-9]$/.test(key) && !['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Backspace','Escape','Enter','w','a','s','d','u','z','h','?','m','r','f','c'].includes(key))return;
+        e.preventDefault();
+        if(!e.repeat)send('key',e,key);
+    });
+    requestAnimationFrame(paint);
+}
+</script>
+<script>/*KOTLIN_GAME*/</script>
+</body>
+</html>
