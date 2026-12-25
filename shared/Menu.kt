@@ -24,7 +24,7 @@ fun Pixels.home(s: Session,ui: Layout,tick: Int) {
     val foot = ui.footerY+34
     if (ui.height-foot > 17) {
         val y0 = foot+(ui.height-foot)/2-4
-        text("Pocket Kaiju  /  0.3",144,y0,0x827ca8,center=true)
+        text("Pocket Kaiju  /  0.4",144,y0,0x827ca8,center=true)
     }
 }
 
@@ -32,7 +32,8 @@ private fun Pixels.portrait(b: Button, s: Session, k: Kaiju) {
     val chosen = s.selection.kaiju == k
     val x = b.x
     val y = b.y + if (s.pressed == b.action) 2 else 0
-    val tint = k.color
+    val pet = s.island.partner(k)
+    val tint = pet?.hue?.main ?: k.color
     panel(x-1,y+1,b.w+2,b.h+1,INK,5)
     panel(x,y,b.w,b.h,if (chosen) tint else 0x514f7b,4)
     panel(x+2,y+2,b.w-4,b.h-4,if (chosen) mix(INK,tint,.22f) else 0x28294b,3)
@@ -43,8 +44,9 @@ private fun Pixels.portrait(b: Button, s: Session, k: Kaiju) {
         twinkle(x+11,y+14+dy,tint)
         twinkle(x+72,y+48-dy,GOLD)
     }
-    monster(x+10,y+3-dy,false,false,2,k)
-    text(k.title,x+42,y+65,if (chosen) tint else PAPER,center=true,shadow=INK)
+    monster(x+10,y+3-dy,false,false,2,k,pet)
+    if (pet!=null) heart(x+63,y+6)
+    text(pet?.name ?: k.title,x+42,y+65,if (chosen) tint else PAPER,center=true,shadow=INK)
 }
 
 private fun Pixels.dailyTile(b: Button,s: Session) {
@@ -53,24 +55,29 @@ private fun Pixels.dailyTile(b: Button,s: Session) {
     val record = s.records[s.today]
     panel(b.x,y,b.w,b.h,0x9a7192,4)
     panel(b.x+1,y+1,b.w-2,b.h-2,0x3e3057,4)
-    panel(b.x+4,y+4,47,b.h-8,0x211b40,3)
-    oval(40,y+23,16,16,0x9e5471)
-    oval(40,y+21,14,14,0xffb761)
-    twinkle(24,y+13,PAPER)
-    twinkle(56,y+22,GOLD)
-    monster(24,y+15,false,false,kind=daily.kaiju)
-    text("Daily rescue",70,y+8,GOLD,2,shadow=INK)
-    text("${daily.kaiju.title} / ${daily.goal.title}",70,y+27,PAPER)
-    text(s.today.prettyDate()+" UTC",70,y+40,LILAC)
-    if (record != null) text("${record.moves} moves",223,y+40,GREEN,center=true)
-    else arrow(257,y+25,Dir.RIGHT,GOLD,true)
-    for (i in 0..2) star(222+14*i,y+10,i < (record?.stars ?: 0))
+    label("Daily rescue",21,y+7,GOLD)
+    val name = s.island.partner(daily.kaiju)?.name ?: daily.kaiju.title
+    text("$name / ${daily.goal.title}",24,y+24,PAPER)
+    text(s.today.prettyDate()+" UTC",24,y+38,LILAC)
+    if (record != null) text("${record.moves} moves",132,y+38,GREEN,center=true)
+    for (i in 0..2) star(128+11*i,y+7,i < (record?.stars ?: 0))
 }
 
 // Return true for controls that include custom artwork instead of a shared label.
 fun Pixels.menuControl(b: Button, s: Session): Boolean {
     val cy = b.y+b.h/2 + if (s.pressed == b.action) 2 else 0
     when (b.action) {
+        Action.ISLAND -> if (s.page==Page.HOME) islandTile(b,s) else {
+            panel(b.x,b.y,b.w,b.h,0x60e5ca,3)
+            panel(b.x+1,b.y+1,b.w-2,b.h-2,if (s.pressed==b.action) 0x238b94 else 0x195870,2)
+            val center=b.x+b.w/2
+            if (b.w>160) heart(center-52,cy-6)
+            label("Sanctuary",center-if (b.w>160) 32 else 40,cy-5,PAPER)
+        }
+        Action.INSPECT -> Unit
+        Action.FAMILY,Action.ALBUM,Action.BUILD,Action.AWARDS -> islandTab(b,s)
+        Action.BACKWARD,Action.FORWARD -> arrow(b.x+b.w/2,cy,
+            if (b.action==Action.BACKWARD) Dir.LEFT else Dir.RIGHT,if (s.pressed==b.action) PAPER else GOLD,true)
         Action.EXPEDITION -> if (s.page == Page.HOME) expeditionTile(b,s) else return false
         Action.PREV_HERO, Action.NEXT_HERO -> arrow(b.x+b.w/2,cy,
             if (b.action==Action.PREV_HERO) Dir.LEFT else Dir.RIGHT,GOLD,true)

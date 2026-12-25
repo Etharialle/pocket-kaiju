@@ -188,9 +188,10 @@ fun Pixels.chart(s: Session,ui: Layout,tick: Int) {
     val hero = s.routeHero
     panel(13,top,262,64,0x343255,4)
     val bob = tick/11%2
-    monster(47,top+5-bob,false,false,kind=hero)
+    val partner = s.island.partner(hero)
+    monster(47,top+5-bob,false,false,kind=hero,pet=partner)
     outfit(s.style,62,top+20-bob,false)
-    text(hero.title,91,top+7,hero.color,2,shadow=INK)
+    text(partner?.name ?: hero.title,91,top+7,partner?.hue?.main ?: hero.color,2,shadow=INK)
     val run = s.journey
     val info = when {
         s.underway && run!=null -> "Stop ${run.stage} / ${ports[run.stage-1]}"

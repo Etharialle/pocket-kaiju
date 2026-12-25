@@ -3,19 +3,30 @@ package kaiju.pocket
 import kotlin.math.abs
 import kotlin.random.Random
 
-enum class Page { HOME, GAME, GUIDE, DISTRICTS, RESTART, CODE, ROUTE, GEAR, ABANDON }
+enum class Page { HOME, GAME, GUIDE, DISTRICTS, RESTART, CODE, ROUTE, GEAR, ABANDON, ISLAND }
 enum class Action {
     UNDO, RESTART, GUIDE, MAP, CLOSE, CONFIRM, NEXT, LEVEL1, LEVEL2, LEVEL3,
     MOCHI, EMBER, BUBBLES, PREV, GOAL, NEXT_GOAL, DIFFICULTY, CODE, ROLL, PLAY, DAILY,
     CLASSIC, RESUME, FIRE, RETRY, DIGIT0, DIGIT1, DIGIT2, DIGIT3, DIGIT4, DIGIT5,
     DIGIT6, DIGIT7, DIGIT8, DIGIT9, ERASE, APPLY,
     EXPEDITION, LAUNCH, PREV_HERO, NEXT_HERO, OUTFIT, ABANDON, RETIRE, GEAR,
-    LONG_TAIL, CHARGE, ROAR, PICK1, PICK2, PICK3
+    LONG_TAIL, CHARGE, ROAR, PICK1, PICK2, PICK3,
+    ISLAND, FAMILY, ALBUM, BUILD, AWARDS, BACKWARD, FORWARD, PET, GROW, TEAM, PLACE, INSPECT
 }
 
 data class Record(val stars: Int, val moves: Int)
 
 class Session(saved: String = "", var today: String = "19700101") {
+    val island: Sanctuary
+    private var islandOrigin = Page.HOME
+    private var pickedIndex = -1
+    private val rescueKey get() = when {
+        aboard -> "E${journey!!.seed}-${journey!!.stage}"
+        day.isNotEmpty() -> "D$day"
+        contract!=null -> "G${contract!!.code}"
+        else -> "C$level"
+    }
+    val arrival get() = if (won) island.resident(island.earnedFor(rescueKey)) else null
     // This slot survives starting a Classic, free play or daily puzzle.
     var journey: Journey? = null
         private set
@@ -92,6 +103,9 @@ class Session(saved: String = "", var today: String = "19700101") {
 
     init {
         val parts = saved.split('|')
+        val savedIsland = Sanctuary.decode(parts.getOrNull(13).orEmpty())
+        // The same legacy save must show the same residents before the first v0.4 write.
+        island = savedIsland ?: if (saved.isEmpty()) Sanctuary() else Sanctuary((saved.hashCode() ushr 1)%1000000)
         fun loadStars(part: Int, output: IntArray) {
             parts.getOrNull(part)?.split(',')?.take(output.size)?.forEachIndexed { i, v ->
                 output[i] = v.toIntOrNull()?.coerceIn(0,3) ?: 0
@@ -129,7 +143,30 @@ class Session(saved: String = "", var today: String = "19700101") {
                 }
             }
             clearEffect()
+            if (savedIsland==null) importWins()
+            if (parts.getOrNull(14) in listOf("1","2")) {
+                islandOrigin = if (parts[14]=="2" && won && hasRun) Page.GAME else Page.HOME
+                page = Page.ISLAND
+            }
         }
+    }
+
+    // Older saves retain best scores, not a history of every generated city.
+    private fun importWins() {
+        for (i in best.indices) if (best[i]>0) island.welcome("C$i")
+        for (i in personal.indices) if (personal[i]>0 && !(won && day.isEmpty() && goal?.ordinal==i))
+            island.welcome("Gpast$i")
+        for ((date,score) in records) if (score.stars>0) {
+            island.welcome("D$date")
+            island.award(Trophy.DAILY)
+        }
+        for (stage in 1..recordStage) {
+            val run = journey
+            val known = run!=null && (stage<run.stage || stage==run.stage && aboard && rescued)
+            island.welcome(if (known) "E${run.seed}-$stage" else "Epast-$stage")
+        }
+        if (recordStage==10) island.award(Trophy.VOYAGE)
+        if (3 in best || 3 in personal || records.values.any { it.stars==3 }) island.award(Trophy.PERFECT)
     }
 
     fun save(): String {
@@ -142,7 +179,8 @@ class Session(saved: String = "", var today: String = "19700101") {
         }
         return listOf(best.joinToString(","),level,steps,contract?.code.orEmpty(),day,
             city.kaiju.ordinal,personal.joinToString(","),scores,recordStage,style.ordinal,
-            journey?.encode().orEmpty(),if (aboard) 1 else 0,if (hasRun) 1 else 0).joinToString("|")
+            journey?.encode().orEmpty(),if (aboard) 1 else 0,if (hasRun) 1 else 0,island.encode(),
+            if (page!=Page.ISLAND) 0 else if (islandOrigin==Page.GAME) 2 else 1).joinToString("|")
     }
 
     fun embark(run: Journey) {
@@ -252,6 +290,13 @@ class Session(saved: String = "", var today: String = "19700101") {
             journey = run.copy(inputs=run.inputs+(mode*4+d.ordinal).digitToChar(20))
             if (rescued) recordStage = maxOf(recordStage,run.stage)
         } else if (won) record()
+        if (won) {
+            island.welcome(rescueKey)
+            if (city.wrecked==0) island.award(Trophy.CLEAN)
+            if (day.isNotEmpty()) island.award(Trophy.DAILY)
+            if (!aboard && stars()==3) island.award(Trophy.PERFECT)
+            if (aboard && ended) island.award(Trophy.VOYAGE)
+        }
         skill = Skill.NONE
         revision++
         return true
@@ -270,7 +315,18 @@ class Session(saved: String = "", var today: String = "19700101") {
 
     fun act(action: Action) {
         cancel()
+        if (page==Page.ISLAND) {
+            islandAction(action)
+            return
+        }
         when (action) {
+            Action.ISLAND -> {
+                islandOrigin = page
+                island.tab = IslandTab.FAMILY
+                if (page==Page.GAME && won) island.select(island.earnedFor(rescueKey))
+                page = Page.ISLAND
+                revision++
+            }
             Action.EXPEDITION -> {
                 if (!underway) recruit = selection.kaiju
                 page = Page.ROUTE
@@ -354,7 +410,61 @@ class Session(saved: String = "", var today: String = "19700101") {
         }
     }
 
+    private fun islandAction(action: Action) {
+        when (action) {
+            Action.CLOSE -> page=islandOrigin
+            Action.MAP -> page=Page.HOME
+            Action.FAMILY -> island.tab=IslandTab.FAMILY
+            Action.ALBUM -> island.tab=IslandTab.ALBUM
+            Action.BUILD -> island.tab=IslandTab.BUILD
+            Action.AWARDS -> island.tab=IslandTab.AWARDS
+            Action.BACKWARD,Action.FORWARD -> island.cycle(if (action==Action.BACKWARD) -1 else 1)
+            Action.PET -> island.play(clock)
+            Action.GROW -> island.grow(clock)
+            Action.PLACE -> island.decorate()
+            Action.TEAM -> if (island.grown(island.focus)) {
+                island.teamUp()
+                if (island.lead>=0) {
+                    selection = selection.copy(kaiju=island.current!!.kind)
+                    page = Page.HOME
+                }
+            }
+            else -> return
+        }
+        revision++
+    }
+
     fun key(key: String) {
+        if (page==Page.ISLAND) {
+            val action = when (key) {
+                "1" -> Action.FAMILY
+                "2" -> Action.ALBUM
+                "3" -> Action.BUILD
+                "4" -> Action.AWARDS
+                "m" -> Action.MAP
+                "Escape","Backspace","i" -> Action.CLOSE
+                "ArrowLeft","a" -> Action.BACKWARD
+                "ArrowRight","d" -> Action.FORWARD
+                "p" -> if (island.tab==IslandTab.FAMILY) Action.PET else return
+                "Enter" -> when (island.tab) {
+                    IslandTab.FAMILY -> when {
+                        island.size==0 -> Action.MAP
+                        island.grown(island.focus) -> Action.TEAM
+                        else -> Action.GROW
+                    }
+                    IslandTab.ALBUM -> Action.FAMILY
+                    IslandTab.BUILD -> Action.PLACE
+                    IslandTab.AWARDS -> Action.FORWARD
+                }
+                else -> return
+            }
+            act(action)
+            return
+        }
+        if (key=="i" && (page==Page.HOME || page==Page.GAME && won)) {
+            act(Action.ISLAND)
+            return
+        }
         if (page == Page.ROUTE) {
             when (key) {
                 "ArrowLeft" -> act(Action.PREV_HERO)
@@ -445,7 +555,9 @@ class Session(saved: String = "", var today: String = "19700101") {
 
     fun down(x: Int, y: Int, ui: Layout) {
         cancel()
-        pressed = ui.buttons(this).firstOrNull { it.contains(x,y) }?.action
+        val button = ui.buttons(this).firstOrNull { it.contains(x,y) }
+        pressed = button?.action
+        pickedIndex = button?.index ?: -1
         if (!canMove || pressed != null || x !in 0 until WIDTH || y !in ui.boardY-6..ui.boardY+262) return
         downAt = Pos(x,y)
         val dx = (x-BOARD_X) / TILE - city.hero.x
@@ -469,7 +581,17 @@ class Session(saved: String = "", var today: String = "19700101") {
 
     fun up(x: Int, y: Int, ui: Layout) {
         val target = pressed
-        if (target != null) {
+        if (target==Action.INSPECT && page==Page.ISLAND) {
+            val b = ui.buttons(this).firstOrNull { it.action==target && it.index==pickedIndex && it.contains(x,y) }
+            if (b!=null) {
+                when {
+                    y<ui.trayY || island.tab==IslandTab.ALBUM -> island.select(b.index)
+                    island.tab==IslandTab.BUILD -> island.itemIndex=b.index
+                    island.tab==IslandTab.AWARDS -> island.trophyIndex=b.index
+                }
+                revision++
+            }
+        } else if (target != null) {
             if (ui.buttons(this).any { it.action == target && it.contains(x,y) }) act(target)
         } else if (downAt != null) {
             drag(x,y)

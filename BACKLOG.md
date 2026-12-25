@@ -2,6 +2,22 @@
 
 The checklist separates shipped features from ideas for future playtests. The order of the remaining work is a proposal.
 
+## Shipped in 0.4 — Sanctuary and collection
+
+- [x] Create a persistent pixel-art island for rescued hatchlings. Residents roam in groups of six, greet friends and play with toys.
+- [x] Collect 24 named residents with six colors, four personalities and three rare mutations. The album lets players find and visit each one.
+- [x] Grow hatchlings into playable adults. They keep their appearance and inherit the moves of Mochi, Ember or Bubbles.
+- [x] Unlock and arrange three habitats, three decorations and three toys. Keep one of each on the island or pack them away.
+- [x] Display nine trophies with their requirements, including **That Was Already Like That** for a win without smashing a building.
+- [x] Keep the island safe offline. No logins, energy timers, daily obligations or penalties for missed days.
+- [x] Import progress from earlier saves. Check that undo, replay and restoring an Expedition cannot duplicate a rescue.
+
+## Sanctuary playtests
+
+- [ ] Watch new players earn the first three hearts. Check whether they can grow a resident, select it for a city and bring back the original kaiju.
+- [ ] Check how often players revisit the island after filling the album. Ask which interactions or rewards they want after 24 residents.
+- [ ] Test crowded beaches, small touch targets in the album and item placement on physical Android phones.
+
 ## Shipped in 0.3 — Expedition
 
 - [x] Link ten generated districts on a route map. Carry damage and gear between cities. Defeat or retirement ends the run.
@@ -26,7 +42,7 @@ The checklist separates shipped features from ideas for future playtests. The or
 - [ ] **Pip** — leap over obstacles with a shorter, weaker tail.
 - [ ] Add collapsing bridges, spreading fires and rising water. Telegraph each change and check solvability with the hazard clock running.
 - [ ] Expand the map generator with winding waterways, more street layouts and difficulty tuned from playtest results. Preserve the meaning of existing city codes.
-- [ ] Add achievements, including **That Was Already Like That**. Test whether shared city codes and comparable score summaries make friendly challenges more fun.
+- [ ] Test whether shared city codes and comparable score summaries make friendly challenges more fun.
 
 ## Other modes
 
@@ -34,13 +50,6 @@ The checklist separates shipped features from ideas for future playtests. The or
 - [ ] **Rampage** — short destruction runs with combo scoring and personal records.
 - [ ] **Endless** — increasingly difficult cities until defeat.
 - [ ] **Sandbox** — place buildings, monsters, canals and tanks, then play or share custom maps.
-
-## Sanctuary and collection
-
-- [ ] Create a persistent pixel-art island for rescued hatchlings. Let them roam and interact.
-- [ ] Give hatchlings colors, personalities and rare mutations. Grow some into playable adults.
-- [ ] Unlock miniature habitats, decorations and toys. Display trophies and achievements.
-- [ ] Keep the island safe while the player is away. Avoid mandatory logins, energy timers and penalties for missed days.
 
 ## Presentation and testing
 

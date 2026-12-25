@@ -86,7 +86,8 @@ fun Pixels.expeditionResult(s: Session,mid: Int,tick: Int) {
             else -> "Next / ${ports[stage]}"
         }
         text(milestone,144,mid-120,GOLD,center=true)
-        text("Choose one upgrade",144,mid-100,LAVENDER,center=true)
+        val name = s.arrival?.name?.let { "$it safe! " }.orEmpty()
+        text("${name}Choose one upgrade",144,mid-100,LAVENDER,center=true)
         return
     }
     window(mid,290)
@@ -98,9 +99,9 @@ fun Pixels.expeditionResult(s: Session,mid: Int,tick: Int) {
             if (x !in 59..227) box(x,y,2,3,listOf(GOLD,CORAL,GREEN)[i%3])
         }
     }
-    monster(108,mid-125,false,false,kind=s.city.kaiju)
+    monster(108,mid-125,false,false,kind=s.city.kaiju,pet=s.island.partner(s.city.kaiju))
     outfit(if (s.rescued) Style.ROYAL else s.style,123,mid-110,false)
-    monster(151,mid-114,true,true)
+    monster(151,mid-114,true,true,pet=s.arrival)
     if (s.rescued) heart(139,mid-126)
     text(if (s.rescued) "Home at last!" else "Run over",144,mid-81,
         if (s.rescued) GREEN else CORAL,2,true,INK)

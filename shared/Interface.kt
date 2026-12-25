@@ -27,8 +27,13 @@ private fun Pixels.button(b: Button, s: Session) {
     val a = b.action
     if (menuControl(b,s)) return
     val disabled = ((a == Action.UNDO || a == Action.RESTART) && s.history.isEmpty()) ||
+        (a==Action.GROW && s.island.hearts(s.island.focus)<3) ||
+        (a==Action.PLACE && s.island.item.needed>s.island.size) ||
         (a == Action.APPLY && Contract.parse(s.typed) == null)
     val primary = a == Action.NEXT || a == Action.CONFIRM || a == Action.PLAY || a == Action.LAUNCH ||
+        (a==Action.GROW && s.island.hearts(s.island.focus)==3) || a==Action.TEAM ||
+        (a==Action.PET && s.island.hearts(s.island.focus)<3) ||
+        (a==Action.PLACE && s.island.item.needed<=s.island.size) ||
         (a == Action.EXPEDITION && s.ended) ||
         (a == Action.APPLY && !disabled) || (a == Action.CLOSE && s.page == Page.GUIDE)
     val down = s.pressed == a && !disabled
@@ -106,7 +111,8 @@ private fun Pixels.hud(s: Session, ui: Layout) {
     else for (i in -1..1) box(19,y+i*4-1,11,2,INK)
     if (code == null) text(title,43,y-6,PAPER,2,shadow=INK)
     else {
-        text("$title / ${s.city.kaiju.title}",43,y-9,s.city.kaiju.color)
+        val pet = s.island.partner(s.city.kaiju)
+        text("$title / ${pet?.name ?: s.city.kaiju.title}",43,y-9,pet?.hue?.main ?: s.city.kaiju.color)
         text(if (s.day.isEmpty()) "Code $code" else s.day.prettyDate(),43,y+3,PAPER)
     }
     val end = if (code==null) 49+measure(title,2) else 140
@@ -250,7 +256,7 @@ private fun Pixels.guide(s: Session, mid: Int) {
     fun entry(i: Int,title: String,a: String,b: String) {
         val y = mid-150+i*42
         when(i) {
-            0 -> monster(35,y+3,false,false,kind=hero)
+            0 -> monster(35,y+3,false,false,kind=hero,pet=s.island.partner(hero))
             1 -> { brackets(50,y+17,13,GOLD); arrow(50,y+17,Dir.RIGHT,GOLD) }
             2 -> tower(50,y+32,1,true)
             3 -> tank(50,y+17,false)
@@ -297,22 +303,22 @@ private fun Pixels.guide(s: Session, mid: Int) {
 }
 
 private fun Pixels.result(s: Session,mid: Int,tick: Int) {
-    window(mid,286)
+    if (s.won) window(mid+16,320) else window(mid,286)
     if (s.won) {
         for (i in 0..17) {
             val x = 33+(i*79)%217
             val y = mid-135+(tick*2+i*23)%175
             if (x !in 57..230) box(x,y,2,3,listOf(GOLD,CORAL,GREEN)[i%3])
         }
-        monster(109,mid-128,false,false,kind=s.city.kaiju)
-        monster(146,mid-116,true,true)
+        monster(109,mid-128,false,false,kind=s.city.kaiju,pet=s.island.partner(s.city.kaiju))
+        monster(146,mid-116,true,true,pet=s.arrival)
         heart(137,mid-129)
-        text("Baby rescued!",144,mid-88,GREEN,2,true,INK)
+        text(s.arrival?.let { "${it.name} rescued!" } ?: "Baby rescued!",144,mid-88,GREEN,2,true,INK)
         val subtitle = if (s.day.isNotEmpty()) "Daily / " + s.day.prettyDate() else s.goal?.title ?: s.district.name
         text(subtitle,144,mid-63,GOLD,center=true)
         for (i in 0..2) star(99+i*34,mid-43,i<s.stars(),2)
         text("${s.city.moves}/${s.district.par} moves   ${s.city.hp}/3 HP",144,mid-9,PAPER,center=true)
-        text("${s.city.wrecked} buildings smashed",144,mid+5,LAVENDER,center=true)
+        text("${s.city.wrecked.units("building")} smashed",144,mid+5,LAVENDER,center=true)
         val note = when {
             s.day.isNotEmpty() -> "Daily best / ${s.records[s.day]?.moves} moves"
             s.goal == null && s.best.all { it == 3 } -> "Nine stars! City legend!"
@@ -340,7 +346,9 @@ private fun Pixels.result(s: Session,mid: Int,tick: Int) {
 fun Pixels.render(s: Session,ui: Layout) {
     val tick = (s.clock / 50) % 100000
     box(0,0,WIDTH,height,NIGHT)
-    if (s.page == Page.ROUTE || s.page == Page.ABANDON) {
+    if (s.page==Page.ISLAND) {
+        sanctuary(s,ui,tick)
+    } else if (s.page == Page.ROUTE || s.page == Page.ABANDON) {
         chart(s,ui,tick)
     } else if (s.page in listOf(Page.HOME,Page.DISTRICTS,Page.CODE) || !s.hasRun || s.menuGuide) {
         home(s,ui,tick)
@@ -351,7 +359,7 @@ fun Pixels.render(s: Session,ui: Layout) {
         hint(s,ui)
     }
     when (s.page) {
-        Page.HOME, Page.ROUTE -> Unit
+        Page.HOME, Page.ROUTE, Page.ISLAND -> Unit
         Page.GEAR -> gear(s,ui.mid)
         Page.ABANDON -> {
             window(ui.mid,148)
@@ -364,7 +372,8 @@ fun Pixels.render(s: Session,ui: Layout) {
         Page.DISTRICTS -> {
             window(ui.mid,249)
             text("Classic",144,ui.mid-103,GREEN,2,true,INK)
-            text("Pick a city for ${s.selection.kaiju.title}.",144,ui.mid-80,GREY,center=true)
+            val hero = s.selection.kaiju
+            text("Pick a city for ${s.island.partner(hero)?.name ?: hero.title}.",144,ui.mid-80,GREY,center=true)
         }
         Page.RESTART -> {
             window(ui.mid,130)

@@ -71,6 +71,10 @@ async function run(browser) {
     assert.equal(final[0],"3,0,0");
     assert.equal(final[6],"3,3,3,3,3,3");
     assert.equal(final[7],"20261225:3:19");
+    const sanctuary = async () => (await read())[13].split(":");
+    assert.equal((await sanctuary())[1].split(",").length,8);
+    await page.reload();
+    assert.deepEqual(await read(),final);
     await key("m");
     await key("e");
     await key("Enter");
@@ -116,8 +120,37 @@ async function run(browser) {
     assert.equal(veteran[7],final[7]);
     assert.equal(veteran[6],final[6]);
     assert.equal(veteran[0],final[0]);
+    const parked = veteran[10];
+    assert.equal((await sanctuary())[1].split(",").length,18);
+    await key("m");
+    await tap(218,366); // Sanctuary from the menu
+    assert.equal((await read())[14],"1");
+    await tap(106,266); // Album
+    await tap(29,300);  // first resident
+    assert.equal((await sanctuary())[6],"0");
+    await tap(68,428);  // Play
+    await tap(208,428); // Grow up
+    assert.deepEqual((await sanctuary()).slice(2,4),["1","1"]);
+    await tap(174,266); // Build
+    await tap(72,346);  // Sunflowers
+    await tap(143,430);
+    assert.equal((await sanctuary())[7],"0,5,1");
+    await tap(244,266); // Awards
+    await page.reload();
+    assert.equal((await sanctuary())[7],"0,5,1");
+    await key("1");
+    await key("Enter"); // Team up
+    assert.equal((await sanctuary())[5],"0");
+    await key("Enter");
+    assert.ok((await read())[3]);
+    assert.equal((await read())[10],parked);
+    await key("m");
+    await key("e");
+    await key("Enter");
+    assert.equal((await read())[10],parked);
+    assert.equal((await read())[11],"1");
     assert.deepEqual(errors,[]);
-    console.log("Offline checks passed for six goals, daily, classic, touch, all ten Expedition cities and unlocks.");
+    console.log("Offline checks passed for six goals, daily, classic, Expedition, Sanctuary, adult play and saves.");
 }
 
 (async () => {

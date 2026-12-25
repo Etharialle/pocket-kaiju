@@ -202,14 +202,14 @@ fun Pixels.board(s: Session, ui: Layout, tick: Int) {
         val heroY = y - ((y-py(event.before.hero))*path).roundToInt()
         val lift = (sin(delta*PI)*6).toInt()
         oval(heroX,heroY+12,14,4,0x22243d)
-        monster(heroX-15,heroY-15-lift,false,current.facing == Dir.LEFT,kind=current.kaiju)
+        monster(heroX-15,heroY-15-lift,false,current.facing == Dir.LEFT,kind=current.kaiju,pet=s.island.partner(current.kaiju))
         if (s.expedition != null) outfit(s.style,heroX,heroY-lift,current.facing==Dir.LEFT)
     } else {
         oval(x,y+12,14,4,0x22243d)
         val tint = if (s.fire) GOLD else current.kaiju.color
         brackets(x,y,15,if (event?.shot == true && age < 480) CORAL else tint)
         if (!(event?.shot == true && age in 210..409 && (age/55)%2 == 0)) {
-            monster(x-15,y-15-(tick/14%2),false,current.facing == Dir.LEFT,kind=current.kaiju)
+            monster(x-15,y-15-(tick/14%2),false,current.facing == Dir.LEFT,kind=current.kaiju,pet=s.island.partner(current.kaiju))
             if (s.expedition != null) outfit(s.style,x,y-(tick/14%2),current.facing==Dir.LEFT)
         }
         if (current[current.hero] == '~') {

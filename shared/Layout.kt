@@ -1,6 +1,6 @@
 package kaiju.pocket
 
-data class Button(val action: Action, val x: Int, val y: Int, val w: Int, val h: Int, val label: String = "") {
+data class Button(val action: Action, val x: Int, val y: Int, val w: Int, val h: Int, val label: String = "", val index: Int = -1) {
     fun contains(px: Int, py: Int) = px in x until x+w && py in y until y+h
 }
 
@@ -10,6 +10,7 @@ class Layout(val height: Int) {
     val messageY = boardY + 267 + (height - 466) / 10
     val buttonsY = messageY + 46 + (height - 466) / 8
     val mid = height / 2
+    val trayY = height-220
     private val space = (height - 466) / 10
     val rosterY = header+30+space
     val selectY = rosterY+106+space
@@ -22,6 +23,7 @@ class Layout(val height: Int) {
     val launchY = heroY+128+space*2
 
     fun buttons(s: Session): List<Button> = when (s.page) {
+        Page.ISLAND -> islandButtons(s)
         Page.HOME -> listOf(
             Button(Action.MOCHI,13,rosterY,84,79),
             Button(Action.EMBER,102,rosterY,84,79),
@@ -34,7 +36,8 @@ class Layout(val height: Int) {
             Button(Action.ROLL,236,selectY+52,39,32),
             Button(Action.PLAY,13,playY,117,37,"Play city"),
             Button(Action.EXPEDITION,137,playY,138,37,"Expedition"),
-            Button(Action.DAILY,13,dailyY,262,54),
+            Button(Action.DAILY,13,dailyY,151,54),
+            Button(Action.ISLAND,171,dailyY,104,54),
             Button(Action.CLASSIC,13,footerY,127,34,"Classic"),
             if (s.hasRun && !s.ended) Button(Action.RESUME,148,footerY,127,34,"Resume")
             else Button(Action.GUIDE,148,footerY,127,34,"Guide")
@@ -86,11 +89,13 @@ class Layout(val height: Int) {
                 Button(Action.PICK1,34,mid-83,220,61),
                 Button(Action.PICK2,34,mid-15,220,61),
                 Button(Action.PICK3,34,mid+53,220,61),
-                Button(Action.EXPEDITION,34,mid+127,220,32,"Save and rest")
+                Button(Action.EXPEDITION,34,mid+127,102,32,"Save run"),
+                Button(Action.ISLAND,143,mid+127,111,32,"Sanctuary")
             )
             s.ended -> listOf(
                 Button(Action.EXPEDITION,36,mid+48,216,36,"New expedition"),
-                Button(Action.MAP,36,mid+92,216,33,"Home")
+                Button(Action.MAP,36,mid+92,98,33,"Home"),
+                Button(Action.ISLAND,141,mid+92,111,33,"Sanctuary")
             )
             s.finished -> listOf(
                 Button(Action.UNDO, 37, mid+57, 87, 35, "Undo"),
@@ -108,7 +113,7 @@ class Layout(val height: Int) {
                     listOf(Button(Action.RETRY,37,mid+101,214,30,"Replay"))
                 else -> listOf(Button(Action.MAP,37,mid+101,87,30,"Menu"),
                     Button(Action.RETRY,132,mid+101,119,30,"Replay"))
-            }
+            } + if (s.won) listOf(Button(Action.ISLAND,37,mid+139,214,30,"Sanctuary")) else emptyList()
             else -> buildList {
                 add(Button(Action.MAP, 12, header+1, 146, 34))
                 if (s.expedition != null) {

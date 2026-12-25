@@ -82,18 +82,34 @@ private val gills = listOf(
     ".###.......", "..#hgg##...", "...#hggg#..", "###Gggggg#.",
     "#hhggGGgg#.", ".##GGggg#..", "..#gggg#...", ".#hgg##....", ".####......")
 
-fun Pixels.monster(x: Int, y: Int, baby: Boolean, flip: Boolean, size: Int = 1, kind: Kaiju = Kaiju.MOCHI) {
-    val colors = when (kind) {
+private val wing = listOf("###......","#ww##....","#wwww##..",".#hwwwh#.","..##whhh#",".#whhh##.","..####...")
+private val horn = listOf("...#.","..#w#","..#w#",".#wh#","#whh#","#####")
+private val bloom = listOf("..###..",".#rrr#.","#rrprr#","#rpppr#","#rrprr#",".#rrr#.","..###..")
+private val brooch = listOf(".##.##.","#ww#pr#","#wpppr#",".#prr#.","..#r#..","...#...")
+private val gem = mapOf('#' to INK,'h' to 0x83f3ff,'w' to PAPER,'p' to GOLD,'r' to 0xff577c)
+
+fun Pixels.monster(x: Int, y: Int, baby: Boolean, flip: Boolean, size: Int = 1,
+                   kind: Kaiju = Kaiju.MOCHI, pet: Resident? = null) {
+    val colors = pet?.palette ?: when (kind) {
         Kaiju.MOCHI -> mint
         Kaiju.EMBER -> ember
         Kaiju.BUBBLES -> surf
         Kaiju.STATIC -> voltage
     }
-    if (baby) {
-        art(hatch,honey,x,y,size,flip)
-        return
+    if (baby) art(hatch,pet?.palette ?: honey,x,y,size,flip)
+    else art(adult,colors,x,y,size,flip)
+    if (pet!=null && pet.mutation!=Mutation.NORMAL) {
+        val motif = when (pet.mutation) {
+            Mutation.WINGS -> wing
+            Mutation.HORN -> horn
+            else -> bloom
+        }
+        val left = if (motif===wing) 0 else if (baby) 8 else 15
+        val top = if (motif===wing) (if (baby) 5 else 11) else -2
+        val dx = if (flip) (if (baby) 20 else 31)-left-motif.first().length else left
+        art(motif,gem,x+dx*size,y+top*size,size,flip)
     }
-    art(adult,colors,x,y,size,flip)
+    if (baby) return
     fun feature(lines: List<String>,left: Int,top: Int) {
         val dx = if (flip) 31-left-lines.first().length else left
         art(lines,colors,x+dx*size,y+top*size,size,flip)
@@ -113,6 +129,7 @@ fun Pixels.monster(x: Int, y: Int, baby: Boolean, flip: Boolean, size: Int = 1, 
         }
         else -> Unit
     }
+    if (pet!=null) art(brooch,gem,x+(if (flip) 15 else 9)*size,y+16*size,size,flip)
 }
 
 private val fireIcon = listOf(
